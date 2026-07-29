@@ -1,0 +1,1649 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ATLAS // Real-Scale Space Exploration</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;900&family=Share+Tech+Mono&display=swap');
+  
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#000; font-family:'Share Tech Mono', monospace; color:#eaf2ff; user-select:none; }
+  canvas { display:block; width:100%; height:100%; }
+
+  /* Film Format / Cinematic Letterbox Bars */
+  .cinema-bar {
+    position: fixed; left: 0; width: 100%; height: 13vh; background: #000;
+    z-index: 900; pointer-events: none; transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  #cinemaTop { top: 0; transform: translateY(-100%); border-bottom: 1px solid rgba(255,255,255,0.25); }
+  #cinemaBottom { bottom: 0; transform: translateY(100%); border-top: 1px solid rgba(255,255,255,0.25); }
+  body.cutscene #cinemaTop { transform: translateY(0); }
+  body.cutscene #cinemaBottom { transform: translateY(0); }
+
+  #hud { position:fixed; inset:0; pointer-events:none; z-index: 10; transition: opacity 0.5s; }
+  body.cutscene #hud .panel { opacity: 0; pointer-events: none; }
+  .panel { pointer-events:auto; transition: opacity 0.4s, transform 0.3s; }
+
+  /* Kamera-Leiste */
+  #camBar { position:absolute; top:20px; left:50%; transform:translateX(-50%);
+    display:flex; gap:2px; background:rgba(10,14,22,0.7); border:1px solid rgba(255, 255, 255, 0.3);
+    backdrop-filter: blur(8px); border-radius:4px; overflow:hidden; box-shadow: 0 0 15px rgba(255,255,255,0.08); }
+  #camBar button { padding:9px 16px; background:transparent; border:none; color:#cfe0ff;
+    font-family:'Orbitron',sans-serif; font-size:11px; letter-spacing:1px; cursor:pointer;
+    border-right:1px solid rgba(255,255,255,.12); transition:.2s; }
+  #camBar button:last-child{border-right:none;}
+  #camBar button:hover { background:rgba(255,255,255,.18); color:#fff; }
+  #camBar button.active { background:#eaf2ff; color:#04070c; font-weight:bold; box-shadow: 0 0 10px rgba(255,255,255,0.5); }
+
+  /* Top-left Status */
+  #status { position:absolute; top:20px; left:20px; background:rgba(10,14,22,0.7); border:1px solid rgba(255,255,255,0.25);
+    border-radius:6px; padding:14px 18px; min-width:230px; backdrop-filter: blur(8px); box-shadow: 0 0 15px rgba(255,255,255,0.05); }
+  #status h1 { font-family:'Orbitron',sans-serif; font-size:13px; letter-spacing:2px; color:#ffffff; margin-bottom:8px; text-shadow:0 0 8px rgba(255,255,255,0.4); }
+  #status .row { display:flex; justify-content:space-between; font-size:11px; color:#8fb4ff; margin-top:4px; }
+  #status .row b { color:#fff; font-weight:normal; }
+
+  /* Resourcen */
+  #resources { position:absolute; top:20px; right:20px; background:rgba(10,14,22,0.7); border:1px solid rgba(255,255,255,0.25);
+    border-radius:6px; padding:14px 18px; backdrop-filter: blur(8px); min-width:170px; box-shadow: 0 0 15px rgba(255,255,255,0.05); }
+  #resources h1 { font-family:'Orbitron',sans-serif; font-size:12px; letter-spacing:1.5px; margin-bottom:8px; color:#ffffff; text-shadow:0 0 8px rgba(255,255,255,0.4); }
+  #resources .row { display:flex; justify-content:space-between; font-size:11px; color:#a3ffd2; margin-top:3px; }
+
+  /* Bottom Bar: Map / Drones / Shuttle */
+  #actionBar { position:absolute; bottom:25px; left:50%; transform:translateX(-50%); display:flex; gap:12px; }
+  #actionBar button { font-family:'Orbitron',sans-serif; font-size:11px; letter-spacing:1.5px;
+    background:rgba(10,14,22,0.75); border:1px solid rgba(255,255,255,0.3); color:#eaf2ff;
+    padding:12px 22px; border-radius:5px; cursor:pointer; backdrop-filter: blur(8px); transition:.2s;
+    box-shadow: 0 0 10px rgba(255,255,255,0.05); }
+  #actionBar button:hover { background:rgba(255,255,255,.2); border-color:#ffffff; color:#fff; box-shadow:0 0 15px rgba(255,255,255,0.25); }
+
+  /* Map Overlay */
+  #mapOverlay { position:absolute; inset:50px; background:rgba(4,7,12,.95); border:1px solid rgba(255,255,255,0.25);
+    border-radius:10px; display:none; pointer-events:auto; box-shadow:0 0 30px rgba(255,255,255,0.1); }
+  #mapOverlay.open { display:block; }
+  #mapHeader { display:flex; justify-content:space-between; align-items:center; padding:16px 24px; border-bottom:1px solid rgba(255,255,255,0.18); }
+  #mapHeader h2 { font-family:'Orbitron',sans-serif; font-size:15px; letter-spacing:2px; color:#ffffff; }
+  #mapHeader .tabs button { font-family:'Orbitron',sans-serif; font-size:11px; letter-spacing:1px; background:transparent;
+    border:1px solid rgba(255,255,255,0.3); color:#cfe0ff; padding:7px 16px; margin-left:8px; cursor:pointer; border-radius:4px; transition:.2s;}
+  #mapHeader .tabs button.active { background:#eaf2ff; color:#04070c; font-weight:bold; }
+  #mapClose { background:transparent; border:none; color:#eaf2ff; font-size:22px; cursor:pointer; transition:.2s; }
+  #mapClose:hover { color:#ffffff; }
+  #mapCanvas { width:100%; height:calc(100% - 60px); display:block; cursor:pointer; }
+
+  /* Drone Panel */
+  #dronePanel { position:absolute; bottom:95px; right:20px; width:280px; background:rgba(10,14,22,0.8);
+    border:1px solid rgba(255,255,255,0.25); border-radius:8px; padding:16px; display:none; backdrop-filter: blur(8px); pointer-events:auto; box-shadow:0 0 20px rgba(255,255,255,0.08);}
+  #dronePanel.open { display:block; }
+  #dronePanel h2 { font-family:'Orbitron',sans-serif; font-size:13px; letter-spacing:1.5px; margin-bottom:12px; color:#ffffff; }
+  #dronePanel .droneRow { display:flex; justify-content:space-between; align-items:center; font-size:11px; margin-bottom:10px; color:#cfe0ff;}
+  #dronePanel button { font-family:'Orbitron',sans-serif; font-size:10px; background:rgba(255,255,255,.15); border:1px solid rgba(255,255,255,0.4);
+    color:#eaf2ff; padding:7px 12px; border-radius:4px; cursor:pointer; transition:.2s; }
+  #dronePanel button:hover { background:#eaf2ff; color:#04070c; }
+  #dronePanel button:disabled { opacity:.35; cursor:default; background:transparent; border-color:#555; }
+  #dronePanel .hint { font-size:10px; color:#7f9ac0; margin-top:10px; line-height:1.4; border-top:1px solid rgba(255,255,255,0.1); padding-top:8px; }
+
+  /* Cutscene Notification Banner */
+  #cutsceneBanner { position:absolute; bottom:16vh; left:50%; transform:translateX(-50%); font-family:'Orbitron',sans-serif;
+    font-size:13px; letter-spacing:4px; color:#ffffff; opacity:0; transition:opacity .4s, transform .4s; text-shadow:0 0 12px rgba(255,255,255,0.6); text-align:center; pointer-events:none; }
+  #cutsceneBanner.show { opacity:1; transform:translateX(-50%) translateY(-5px); }
+  #cutsceneSub { font-size:10px; letter-spacing:2px; color:#8fd0ff; margin-top:4px; opacity:0.85; }
+
+  /* Hyperspace Drop-out Flash Overlay */
+  #warpFlash {
+    position: fixed; inset: 0; background: #ffffff;
+    opacity: 0; pointer-events: none; z-index: 999;
+    transition: opacity 0.5s cubic-bezier(0.1, 0.9, 0.2, 1);
+  }
+
+  #crosshair { position:absolute; top:50%; left:50%; width:16px; height:16px; margin:-8px 0 0 -8px;
+    border:1px solid rgba(255,255,255,0.5); border-radius:50%; opacity:.6; pointer-events:none; }
+</style>
+</head>
+<body>
+
+<div id="warpFlash"></div>
+<div id="cinemaTop" class="cinema-bar"></div>
+<div id="cinemaBottom" class="cinema-bar"></div>
+
+<div id="hud">
+  <div id="camBar" class="panel">
+    <button data-mode="cockpit" class="active">COCKPIT</button>
+    <button data-mode="follow">VERFOLGER</button>
+    <button data-mode="hull">AUSSENHAUT</button>
+    <button data-mode="planet">PLANET</button>
+    <button data-mode="bow">BUG</button>
+  </div>
+
+  <div id="status" class="panel">
+    <h1>ATLAS V EXPLORER</h1>
+    <div class="row"><span>System</span><b id="sysName">–</b></div>
+    <div class="row"><span>Stern-Typ</span><b id="starTypeVal">–</b></div>
+    <div class="row"><span>Gravitation</span><b id="gravityVal">–</b></div>
+    <div class="row"><span>Orbit</span><b id="planetName">–</b></div>
+    <div class="row"><span>Geschwindigkeit</span><b id="speedVal">0 km/s</b></div>
+  </div>
+
+  <div id="resources" class="panel">
+    <h1>FRACHT</h1>
+    <div class="row"><span>Erz</span><b id="resOre">0</b></div>
+    <div class="row"><span>Minerale</span><b id="resMin">0</b></div>
+    <div class="row"><span>Drohnen</span><b id="resDrones">2</b></div>
+  </div>
+
+  <div id="actionBar" class="panel">
+    <button id="btnMap">STERNENKARTE</button>
+    <button id="btnDrones">DROHNEN</button>
+    <button id="btnShuttle">SHUTTLE ABKOPPELN</button>
+  </div>
+
+  <div id="mapOverlay" class="panel">
+    <div id="mapHeader">
+      <h2>NAVIGATION</h2>
+      <div class="tabs">
+        <button data-view="system" class="active">SYSTEM</button>
+        <button data-view="galaxy">GALAXIE</button>
+      </div>
+      <button id="mapClose">✕</button>
+    </div>
+    <canvas id="mapCanvas"></canvas>
+  </div>
+
+  <div id="dronePanel" class="panel">
+    <h2>DROHNEN-KONTROLLE</h2>
+    <div class="droneRow"><span>Forschungsdrohne</span><button id="launchResearch">STARTEN</button></div>
+    <div class="droneRow"><span>Abbaudrohne</span><button id="launchMining">STARTEN</button></div>
+    <div class="droneRow"><span>3D-Drucker</span><button id="buildDrone">DROHNE BAUEN (30/15)</button></div>
+    <div class="hint">Klick auf die Planetenoberfläche setzt das Zielgebiet der aktiven Abbaudrohne.</div>
+  </div>
+
+  <div id="cutsceneBanner">
+    <div id="cutsceneTitle">WARP-SPRUNG AKTIV</div>
+    <div id="cutsceneSub">FLUCHTVEKTOR WIRD BERECHNET</div>
+  </div>
+  <div id="crosshair"></div>
+</div>
+
+<script>
+/* ============================================================
+   UTIL & MATH
+   ============================================================ */
+function mulberry32(seed){
+  return function(){
+    seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function hash32(...vals){
+  let h = 2166136261;
+  for(const v of vals){ h ^= Math.floor(v*1000)+9973; h = Math.imul(h,16777619); }
+  return h >>> 0;
+}
+
+/* ============================================================
+   REALISTIC SCALE CONSTANTS (5X EXPANDED ORBITS & REAL 3D SPACE)
+   ============================================================ */
+const SCALE = {
+  SHIP_LENGTH: 3.5,
+  MIN_PLANET_R: 1200,
+  MAX_PLANET_R: 2800,
+  STAR_R: 15000,
+  ORBIT_BASE: 250000, // Realistically expanded orbital baseline
+};
+
+/* ============================================================
+   RENDERER / SCENE SETUP
+   ============================================================ */
+const renderer = new THREE.WebGLRenderer({ antialias:true, powerPreference:'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(innerWidth, innerHeight);
+if (THREE.SRGBColorSpace) renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x01040a);
+
+const camera = new THREE.PerspectiveCamera(60, innerWidth/innerHeight, 0.5, 500000000);
+
+// Lighting (Single point light at star position 0,0,0)
+const starPointLight = new THREE.PointLight(0xfff5ea, 4.0, 0, 0);
+starPointLight.position.set(0, 0, 0);
+scene.add(starPointLight);
+scene.add(new THREE.AmbientLight(0x0f172a, 0.45));
+
+// Deep Space Starfield
+let starfieldMesh = null;
+(function createStarfield(){
+  const geo = new THREE.BufferGeometry();
+  const count = 15000, pos = new Float32Array(count*3), col = new Float32Array(count*3);
+  for(let i=0; i<count; i++){
+    const r = 80000000 + Math.random()*150000000;
+    const theta = Math.random()*Math.PI*2, phi = Math.acos(2*Math.random()-1);
+    pos[i*3]   = r*Math.sin(phi)*Math.cos(theta);
+    pos[i*3+1] = r*Math.sin(phi)*Math.sin(theta);
+    pos[i*3+2] = r*Math.cos(phi);
+
+    const c = new THREE.Color().setHSL(0.55 + (Math.random()-0.5)*0.25, 0.6, 0.7 + Math.random()*0.3);
+    col[i*3]=c.r; col[i*3+1]=c.g; col[i*3+2]=c.b;
+  }
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  const mat = new THREE.PointsMaterial({ size:2.0, sizeAttenuation:false, vertexColors:true, transparent:true, opacity:0.85 });
+  starfieldMesh = new THREE.Points(geo, mat);
+  scene.add(starfieldMesh);
+})();
+
+/* ============================================================
+   COOL METALLIC SPACESHIP (Titanium Alloy & Glowing Accents)
+   ============================================================ */
+function buildCoolShip(){
+  const g = new THREE.Group();
+
+  const hullMat = new THREE.MeshStandardMaterial({
+    color: 0x1d2636, metalness: 0.85, roughness: 0.25, name: 'HullTitanium'
+  });
+  const armorPlateMat = new THREE.MeshStandardMaterial({
+    color: 0x334155, metalness: 0.9, roughness: 0.3
+  });
+  const darkDetailMat = new THREE.MeshStandardMaterial({
+    color: 0x0f172a, metalness: 0.7, roughness: 0.5
+  });
+  const glowWhite = new THREE.MeshStandardMaterial({
+    color: 0xffffff, emissive: 0xeaf2ff, emissiveIntensity: 2.5, roughness: 0.2
+  });
+  const engineFlameMat = new THREE.MeshBasicMaterial({
+    color: 0x38bdf8, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending
+  });
+
+  // Main Fuselage
+  const mainHullGeo = new THREE.CylinderGeometry(0.7, 1.2, 5.2, 12);
+  mainHullGeo.rotateX(Math.PI/2);
+  const mainHull = new THREE.Mesh(mainHullGeo, hullMat);
+  g.add(mainHull);
+
+  // Nose Cone
+  const noseGeo = new THREE.ConeGeometry(0.7, 2.0, 12);
+  noseGeo.rotateX(-Math.PI/2);
+  const nose = new THREE.Mesh(noseGeo, hullMat);
+  nose.position.set(0, 0, -3.6);
+  g.add(nose);
+
+  // Cockpit Glass Canopy
+  const canopyGeo = new THREE.SphereGeometry(0.55, 16, 12, 0, Math.PI*2, 0, Math.PI/2);
+  const canopyMat = new THREE.MeshStandardMaterial({
+    color: 0x1e293b, metalness: 0.95, roughness: 0.05, transparent: true, opacity: 0.85
+  });
+  const canopy = new THREE.Mesh(canopyGeo, canopyMat);
+  canopy.rotation.x = Math.PI/2;
+  canopy.scale.set(0.9, 2.2, 0.7);
+  canopy.position.set(0, 0.45, -2.0);
+  g.add(canopy);
+
+  // Swept Wings
+  for(const side of [-1, 1]){
+    const wingShape = new THREE.Shape();
+    wingShape.moveTo(0, 0);
+    wingShape.lineTo(side * 3.8, 1.2);
+    wingShape.lineTo(side * 3.2, 2.6);
+    wingShape.lineTo(0, 1.8);
+    wingShape.closePath();
+
+    const extrudeSettings = { depth: 0.12, bevelEnabled: true, bevelSegments: 2, steps: 1, bevelSize: 0.04, bevelThickness: 0.04 };
+    const wingGeo = new THREE.ExtrudeGeometry(wingShape, extrudeSettings);
+    wingGeo.rotateX(Math.PI/2);
+    const wing = new THREE.Mesh(wingGeo, armorPlateMat);
+    wing.position.set(0, 0.05, 0.2);
+    g.add(wing);
+
+    const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 1.8, 8), darkDetailMat);
+    pod.rotation.x = Math.PI/2;
+    pod.position.set(side * 3.6, 0.05, 1.2);
+    g.add(pod);
+
+    // Light Conduits
+    const conduit = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 2.2), glowWhite);
+    conduit.position.set(side * 1.8, 0.12, 0.8);
+    g.add(conduit);
+  }
+
+  // Engine Nacelles
+  const engineFlames = [];
+  for(const side of [-1.1, 1.1]){
+    const nacelleGroup = new THREE.Group();
+    nacelleGroup.position.set(side, 0, 2.2);
+
+    const housing = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.65, 2.2, 16), darkDetailMat);
+    housing.rotation.x = Math.PI/2;
+    nacelleGroup.add(housing);
+
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.58, 0.06, 8, 24), glowWhite);
+    ring.position.set(0, 0, 0.8);
+    nacelleGroup.add(ring);
+
+    const nozzle = new THREE.Mesh(new THREE.CylinderGeometry(0.48, 0.38, 0.6, 16), armorPlateMat);
+    nozzle.rotation.x = Math.PI/2;
+    nozzle.position.set(0, 0, 1.2);
+    nacelleGroup.add(nozzle);
+
+    const flameGeo = new THREE.ConeGeometry(0.38, 2.5, 16);
+    flameGeo.rotateX(-Math.PI/2);
+    const flame = new THREE.Mesh(flameGeo, engineFlameMat);
+    flame.position.set(0, 0, 2.5);
+    nacelleGroup.add(flame);
+    engineFlames.push(flame);
+
+    g.add(nacelleGroup);
+  }
+
+  // Ventral Shuttle Bay
+  const shuttle = new THREE.Group();
+  const shuttleBody = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.45, 1.6), darkDetailMat);
+  shuttle.add(shuttleBody);
+  const shuttleNose = new THREE.Mesh(new THREE.ConeGeometry(0.45, 0.6, 4), armorPlateMat);
+  shuttleNose.rotation.x = -Math.PI/2;
+  shuttleNose.position.set(0, 0, -1.0);
+  shuttle.add(shuttleNose);
+  shuttle.position.set(0, -0.65, 0.6);
+  g.add(shuttle);
+
+  // Camera Anchors
+  const cockpitOrigin = new THREE.Object3D(); cockpitOrigin.position.set(0, 0.6, -2.8); g.add(cockpitOrigin);
+  const bowOrigin      = new THREE.Object3D(); bowOrigin.position.set(0, 0.2, -4.8);      g.add(bowOrigin);
+  const hullAnchor     = new THREE.Object3D(); hullAnchor.position.set(0, 0, 0);          g.add(hullAnchor);
+
+  g.userData = { cockpitOrigin, bowOrigin, hullAnchor, engineFlames, shuttle };
+
+  return g;
+}
+
+const ship = buildCoolShip();
+scene.add(ship);
+
+/* ============================================================
+   PROCEDURAL SOLAR SYSTEMS & STELLAR CLASSIFICATION
+   ============================================================ */
+const STAR_TYPES = [
+  {
+    type: 'G-Typ Gelber Zwerg',
+    classCode: 'G2V',
+    radius: 16000,
+    color: 0xfff2c8,
+    glowColor: 0xffb703,
+    lightColor: 0xfff5ea,
+    mass: 1.0,           // Sol-Standard Gravitation
+    gravityText: '1.0 G (Sol-Standard)',
+    minPlanets: 5,
+    maxPlanets: 8,
+    description: 'Stabiler Gelber Zwergstern. Ähnlich unserer Sonne.'
+  },
+  {
+    type: 'M-Typ Roter Zwerg',
+    classCode: 'M5V',
+    radius: 8500,
+    color: 0xef4444,
+    glowColor: 0xb91c1c,
+    lightColor: 0xfca5a5,
+    mass: 0.35,          // Geringere Gravitation -> langsamere Planetenumläufe
+    gravityText: '0.35 G (Schwach)',
+    minPlanets: 3,
+    maxPlanets: 6,
+    description: 'Kühler, langlebiger Stern mit geringer Masse und sanfter Gravitation.'
+  },
+  {
+    type: 'O-Typ Blauer Superriese',
+    classCode: 'O2Ia',
+    radius: 34000,
+    color: 0x38bdf8,
+    glowColor: 0x0284c7,
+    lightColor: 0xe0f2fe,
+    mass: 18.0,          // Enorme Gravitation -> sehr schnelle Planetenumläufe
+    gravityText: '18.0 G (Extrem hoch)',
+    minPlanets: 7,
+    maxPlanets: 11,
+    description: 'Massereicher, glühend heißer blauer Superriese mit enormer Gravitationswirkung.'
+  },
+  {
+    type: 'M-Typ Roter Riese',
+    classCode: 'M0III',
+    radius: 42000,
+    color: 0xf97316,
+    glowColor: 0xc2410c,
+    lightColor: 0xffedd5,
+    mass: 4.5,
+    gravityText: '4.5 G (Hoch)',
+    minPlanets: 4,
+    maxPlanets: 8,
+    description: 'Aufgeblähter alter Riesenstern mit weiter Gravitationsreichweite.'
+  },
+  {
+    type: 'D-Typ Weißer Zwerg',
+    classCode: 'DA1',
+    radius: 5500,
+    color: 0xf0f9ff,
+    glowColor: 0x38bdf8,
+    lightColor: 0xffffff,
+    mass: 1.4,           // Sehr dicht
+    gravityText: '1.4 G (Überdicht)',
+    minPlanets: 2,
+    maxPlanets: 4,
+    description: 'Kompakter, überdichter Sternenrest mit konzentrierten Gezeitenkräften.'
+  },
+  {
+    type: 'B-Typ Blauer Riese',
+    classCode: 'B1V',
+    radius: 24000,
+    color: 0x60a5fa,
+    glowColor: 0x1d4ed8,
+    lightColor: 0xdbeafe,
+    mass: 7.0,
+    gravityText: '7.0 G (Sehr stark)',
+    minPlanets: 6,
+    maxPlanets: 9,
+    description: 'Leuchtstarker, junger Riesenstern mit starkem Schwerefeld.'
+  }
+];
+
+const PLANET_PALETTES = [
+  [0x2563eb, 0x1e3a8a],
+  [0xd97706, 0x78350f],
+  [0x059669, 0x064e3b],
+  [0x7c3aed, 0x4c1d95],
+  [0xe11d48, 0x881337],
+  [0x0284c7, 0x0c4a6e],
+  [0x4b5563, 0x111827]
+];
+
+function generatePlanetTexture(seed, colA, colB){
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+  const ctx = c.getContext('2d');
+  const rng = mulberry32(seed);
+  const ca = new THREE.Color(colA), cb = new THREE.Color(colB);
+
+  for(let y=0; y<256; y++){
+    const t = y/256 + Math.sin(y*0.08 + seed)*0.08;
+    const col = ca.clone().lerp(cb, Math.min(1, Math.max(0, t)));
+    ctx.fillStyle = `rgb(${col.r*255|0},${col.g*255|0},${col.b*255|0})`;
+    ctx.fillRect(0, y, 512, 1);
+  }
+  for(let i=0; i<60; i++){
+    ctx.fillStyle = `rgba(255,255,255,${rng()*0.12})`;
+    ctx.beginPath();
+    ctx.ellipse(rng()*512, rng()*256, rng()*80+10, rng()*35+5, rng()*Math.PI, 0, Math.PI*2);
+    ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  if (THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function generateSystem(seed){
+  const rng = mulberry32(seed);
+  // Choose star classification based on PRNG
+  const starType = STAR_TYPES[Math.floor(rng() * STAR_TYPES.length)];
+
+  // Number of planets governed by star mass / gravimetric capacity
+  const planetCount = starType.minPlanets + Math.floor(rng() * (starType.maxPlanets - starType.minPlanets + 1));
+  const planets = [];
+
+  // Inner planet starts comfortably outside central stellar corona
+  let currentOrbit = starType.radius * 6.0 + 180000 + rng() * 100000;
+
+  for(let i=0; i<planetCount; i++){
+    if (i > 0) {
+      // Exponential orbital expansion (Titius-Bode astronomical progression)
+      currentOrbit += (220000 + rng() * 280000) * Math.pow(1.55, i - 1);
+    }
+    const pal = PLANET_PALETTES[Math.floor(rng()*PLANET_PALETTES.length)];
+    const radius = SCALE.MIN_PLANET_R + rng()*(SCALE.MAX_PLANET_R - SCALE.MIN_PLANET_R);
+    const mass = 1e24 + rng()*1e26;
+    const realDistanceKm = (currentOrbit/1000) * 1.5e7;
+
+    // True 3D Orbital Inclination (planets orbit in full 3D space)
+    const inclination = (rng() - 0.5) * 0.9;
+    const nodeAngle = rng() * Math.PI * 2;
+
+    // Kepler's Third Law: v = sqrt(G * M_star / r)
+    const baseOrbitSpeed = 0.02 * Math.sqrt(starType.mass);
+    const orbitSpeed = baseOrbitSpeed / Math.sqrt(currentOrbit / 250000);
+
+    planets.push({
+      name: `${String.fromCharCode(65 + Math.floor(seed%26))}-${i+1}`,
+      radius, mass, orbitR: currentOrbit, realDistanceKm,
+      orbitSpeed,
+      angle: rng()*Math.PI*2,
+      inclination,
+      nodeAngle,
+      colorA: pal[0], colorB: pal[1],
+      seed: hash32(seed, i),
+      hasAtmo: rng() > 0.25
+    });
+  }
+  return {
+    seed,
+    name: `SYS-${(seed%9000+1000)}`,
+    starType,
+    planets,
+    galaxyPos: [ (mulberry32(seed+1)()-0.5)*2, (mulberry32(seed+2)()-0.5)*2 ]
+  };
+}
+
+const currentSeed = 42;
+let currentSystem = generateSystem(currentSeed);
+const nearbySystems = [];
+for(let i=0; i<9; i++) nearbySystems.push(generateSystem(hash32(currentSeed, i*13+7)));
+
+let currentPlanetIndex = 0;
+let currentPlanet = currentSystem.planets[0];
+
+// Solar System Visual Nodes
+let starMesh, systemGroup;
+function buildSystemVisual(sys){
+  if(systemGroup) scene.remove(systemGroup);
+  systemGroup = new THREE.Group();
+
+  const st = sys.starType || STAR_TYPES[0];
+
+  // Central Star Mesh
+  starMesh = new THREE.Mesh(
+    new THREE.SphereGeometry(st.radius, 64, 64),
+    new THREE.MeshBasicMaterial({ color: st.color })
+  );
+  systemGroup.add(starMesh);
+
+  // Outer Corona Glow Layer
+  const coronaMat = new THREE.ShaderMaterial({
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    side: THREE.BackSide,
+    uniforms: { glowColor: { value: new THREE.Color(st.glowColor) } },
+    vertexShader: `
+      varying vec3 vN;
+      void main(){
+        vN = normalize(normalMatrix * normal);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }`,
+    fragmentShader: `
+      varying vec3 vN;
+      uniform vec3 glowColor;
+      void main(){
+        float intensity = pow(0.55 - dot(vN, vec3(0.0, 0.0, 1.0)), 2.0);
+        gl_FragColor = vec4(glowColor, intensity * 1.5);
+      }`
+  });
+  const starCorona = new THREE.Mesh(new THREE.SphereGeometry(st.radius * 1.2, 64, 64), coronaMat);
+  systemGroup.add(starCorona);
+
+  // Update central point light color matching the star
+  starPointLight.color.setHex(st.lightColor);
+
+  sys.planetMeshes = [];
+  sys.planets.forEach(p => {
+    const tex = generatePlanetTexture(p.seed, p.colorA, p.colorB);
+    const mesh = new THREE.Mesh(
+      new THREE.SphereGeometry(p.radius, 64, 64),
+      new THREE.MeshStandardMaterial({ map: tex, roughness: 0.8, metalness: 0.1 })
+    );
+    systemGroup.add(mesh);
+
+    if(p.hasAtmo){
+      const atmoMat = new THREE.ShaderMaterial({
+        transparent: true, blending: THREE.AdditiveBlending, side: THREE.BackSide,
+        uniforms: { glowColor: { value: new THREE.Color(0xa5f3fc) } },
+        vertexShader: `
+          varying vec3 vN;
+          void main(){
+            vN = normalize(normalMatrix * normal);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }`,
+        fragmentShader: `
+          varying vec3 vN;
+          uniform vec3 glowColor;
+          void main(){
+            float intensity = pow(0.62 - dot(vN, vec3(0.0, 0.0, 1.0)), 2.8);
+            gl_FragColor = vec4(glowColor, intensity * 0.95);
+          }`
+      });
+      const atmo = new THREE.Mesh(new THREE.SphereGeometry(p.radius * 1.035, 64, 64), atmoMat);
+      mesh.add(atmo);
+    }
+    sys.planetMeshes.push(mesh);
+  });
+
+  scene.add(systemGroup);
+}
+buildSystemVisual(currentSystem);
+
+/* ============================================================
+   SHIP ORBIT & GRAVITY ALIGNMENT (SHIP BOTTOM FACES PLANET)
+   ============================================================ */
+let camRig = null;
+const shipOrbit = { angle: 0, radius: 0, speed: 0 };
+function setOrbitAroundPlanet(planet, planetMesh){
+  shipOrbit.radius = planet.radius + 380;
+  shipOrbit.speed = 0.08;
+  shipOrbit.angle = Math.random()*Math.PI*2;
+  currentPlanet = planet;
+  document.getElementById('planetName').textContent = planet.name;
+  document.getElementById('starTypeVal').textContent = currentSystem.starType.type;
+  document.getElementById('gravityVal').textContent = currentSystem.starType.gravityText;
+  if (camRig && camRig.mode === 'planet') {
+    camRig.setMode('planet');
+  }
+}
+setOrbitAroundPlanet(currentPlanet, currentSystem.planetMeshes[0]);
+document.getElementById('sysName').textContent = currentSystem.name;
+
+// Re-usable vectors for orienting ship in 3D space
+const _vShipPos = new THREE.Vector3();
+const _vShipVel = new THREE.Vector3();
+const _vUp = new THREE.Vector3();
+const _vRight = new THREE.Vector3();
+const _vBack = new THREE.Vector3();
+const _mRot = new THREE.Matrix4();
+const _qTarget = new THREE.Quaternion();
+const _qShip = new THREE.Quaternion();
+
+// Calculate exact 3D position and orientation for an orbit around pMesh
+function calcOrbitalTransform(pMesh, radius, angle, speed = 0.08) {
+  const orbX = Math.cos(angle) * radius;
+  const orbZ = Math.sin(angle) * radius;
+  const orbY = Math.sin(angle * 2) * 20.0;
+
+  const pos = new THREE.Vector3(
+    pMesh.position.x + orbX,
+    pMesh.position.y + orbY,
+    pMesh.position.z + orbZ
+  );
+
+  const velX = -Math.sin(angle) * radius * speed;
+  const velZ =  Math.cos(angle) * radius * speed;
+  const velY =  2.0 * Math.cos(angle * 2) * 20.0 * speed;
+  const vel = new THREE.Vector3(velX, velY, velZ).normalize();
+
+  const up = pos.clone().sub(pMesh.position).normalize();
+  const back = vel.clone().negate();
+  const right = new THREE.Vector3().crossVectors(up, back).normalize();
+  back.crossVectors(right, up).normalize();
+
+  const mRot = new THREE.Matrix4().makeBasis(right, up, back);
+  const quat = new THREE.Quaternion().setFromRotationMatrix(mRot);
+
+  return { pos, quat, vel };
+}
+
+function updateOrbits(dt){
+  // 1. Update Planets with TRUE 3D orbital coordinates
+  currentSystem.planets.forEach((p, i) => {
+    p.angle += p.orbitSpeed * dt * 0.1;
+    const mesh = currentSystem.planetMeshes[i];
+
+    const cx = Math.cos(p.angle) * p.orbitR;
+    const cz = Math.sin(p.angle) * p.orbitR;
+
+    // Apply 3D orbital inclination and node rotation
+    const x = cx * Math.cos(p.nodeAngle) - cz * Math.sin(p.nodeAngle) * Math.cos(p.inclination);
+    const z = cx * Math.sin(p.nodeAngle) + cz * Math.cos(p.nodeAngle) * Math.cos(p.inclination);
+    const y = cz * Math.sin(p.inclination);
+
+    mesh.position.set(x, y, z);
+    mesh.rotation.y += dt * 0.02;
+  });
+
+  // 2. Ship Orbit & Orientation around active planet
+  if (travelState.phase === 'idle') {
+    const idx = currentSystem.planets.indexOf(currentPlanet);
+    const pMesh = currentSystem.planetMeshes[idx];
+    shipOrbit.angle += shipOrbit.speed * dt;
+    
+    const targetOrb = calcOrbitalTransform(pMesh, shipOrbit.radius, shipOrbit.angle, shipOrbit.speed);
+    ship.position.copy(targetOrb.pos);
+    ship.quaternion.slerp(targetOrb.quat, 0.15);
+
+    const speedKm = (shipOrbit.speed * shipOrbit.radius * 0.05).toFixed(1);
+    document.getElementById('speedVal').textContent = `${speedKm} km/s`;
+  }
+}
+
+/* ============================================================
+   5-POINT CAMERA RIG (VIEW-RELATIVE TRACKBALL ORBIT CONTROLS)
+   ============================================================ */
+class CameraRig {
+  constructor(cam, ship){
+    this.camera = cam;
+    this.ship = ship;
+    this.mode = 'cockpit';
+    this.lastAnchor = new THREE.Vector3();
+    
+    this.cutsceneCamPos = new THREE.Vector3();
+    this.cutsceneLookAt = new THREE.Vector3();
+
+    this.modeTransitionTimer = 0;
+  }
+
+  setMode(mode){
+    this.mode = mode;
+    const anchor = this.anchorPos();
+    this.lastAnchor.copy(anchor);
+    this.modeTransitionTimer = 1.2;
+  }
+
+  anchorPos(){
+    if(this.mode === 'cockpit') return this.ship.userData.cockpitOrigin.getWorldPosition(new THREE.Vector3());
+    if(this.mode === 'bow')      return this.ship.userData.bowOrigin.getWorldPosition(new THREE.Vector3());
+    if(this.mode === 'planet'){
+      const idx = currentSystem.planets.indexOf(currentPlanet);
+      return currentSystem.planetMeshes[idx] ? currentSystem.planetMeshes[idx].position.clone() : new THREE.Vector3();
+    }
+    return this.ship.position.clone();
+  }
+
+  rotate(dx, dy){
+    if(this.mode === 'cockpit' || travelState.phase !== 'idle') return;
+    this.modeTransitionTimer = 0;
+
+    const anchor = this.anchorPos();
+    const offset = this.camera.position.clone().sub(anchor);
+    if (offset.lengthSq() < 0.001) return;
+
+    // View-relative axes in world space (camera's screen horizontal & vertical)
+    const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion);
+    const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion);
+
+    const qX = new THREE.Quaternion().setFromAxisAngle(camUp, -dx);
+    const qY = new THREE.Quaternion().setFromAxisAngle(camRight, dy);
+    const qCombined = new THREE.Quaternion().multiplyQuaternions(qX, qY);
+
+    offset.applyQuaternion(qCombined);
+    this.camera.position.copy(anchor).add(offset);
+    this.camera.up.applyQuaternion(qCombined);
+    this.camera.lookAt(anchor);
+  }
+
+  zoom(d){
+    if(this.mode === 'cockpit' || travelState.phase !== 'idle') return;
+    this.modeTransitionTimer = 0;
+
+    const anchor = this.anchorPos();
+    const offset = this.camera.position.clone().sub(anchor);
+    let len = offset.length();
+    if (len < 0.001) return;
+
+    const minR = this.mode === 'planet' ? (currentPlanet ? currentPlanet.radius * 1.15 : 1000) : (this.mode === 'hull' ? 4 : 6);
+    const maxR = this.mode === 'planet' ? (currentPlanet ? currentPlanet.radius * 15 : 50000) : 500;
+
+    let factor = 1 + d * 0.05;
+    len = THREE.MathUtils.clamp(len * factor, minR, maxR);
+    offset.setLength(len);
+
+    this.camera.position.copy(anchor).add(offset);
+    this.camera.lookAt(anchor);
+  }
+
+  update(dt = 0.016){
+    const shipUp = new THREE.Vector3(0, 1, 0).applyQuaternion(this.ship.quaternion);
+
+    if (travelState.phase !== 'idle') {
+      // Smoothly lerp camera during cinematic cutscenes
+      this.camera.position.lerp(this.cutsceneCamPos, 0.12);
+      
+      const mRot = new THREE.Matrix4().lookAt(this.camera.position, this.cutsceneLookAt, shipUp);
+      const qTarget = new THREE.Quaternion().setFromRotationMatrix(mRot);
+      this.camera.quaternion.slerp(qTarget, 0.15);
+      this.camera.up.copy(shipUp);
+      this.lastAnchor.copy(this.anchorPos());
+      return;
+    }
+
+    const anchor = this.anchorPos();
+
+    // Follow moving anchor (ship or planet) seamlessly
+    if (this.lastAnchor.lengthSq() > 0 && this.lastAnchor.distanceTo(anchor) < 10000) {
+      const deltaAnchor = anchor.clone().sub(this.lastAnchor);
+      this.camera.position.add(deltaAnchor);
+    } else {
+      // Re-anchor safely if position jumped across star system distances
+      const targetRadius = this.mode === 'planet' ? (currentPlanet ? currentPlanet.radius * 2.8 : 5000) : 22;
+      const shipForward = new THREE.Vector3(0, 0, -1).applyQuaternion(this.ship.quaternion);
+      this.camera.position.copy(anchor).sub(shipForward.clone().multiplyScalar(targetRadius)).add(shipUp.clone().multiplyScalar(targetRadius * 0.3));
+    }
+
+    if (this.mode === 'cockpit') {
+      this.camera.position.copy(anchor);
+      const q = new THREE.Quaternion();
+      this.ship.getWorldQuaternion(q);
+      this.camera.quaternion.slerp(q, 0.18);
+    } else if (this.modeTransitionTimer > 0) {
+      // Smooth camera position blend when mode changes
+      this.modeTransitionTimer -= dt;
+
+      const shipForward = new THREE.Vector3(0, 0, -1).applyQuaternion(this.ship.quaternion);
+
+      let targetRadius = 22;
+      if (this.mode === 'hull') targetRadius = 8;
+      if (this.mode === 'bow') targetRadius = 10;
+      if (this.mode === 'planet') targetRadius = currentPlanet ? currentPlanet.radius * 2.8 : 5000;
+
+      let targetPos;
+      let lookTarget = anchor;
+
+      if (this.mode === 'planet') {
+        const pIdx = currentSystem.planets.indexOf(currentPlanet);
+        const pMesh = currentSystem.planetMeshes ? currentSystem.planetMeshes[pIdx] : null;
+        lookTarget = pMesh ? pMesh.position : anchor;
+        const dir = this.camera.position.clone().sub(lookTarget).normalize();
+        if (dir.lengthSq() < 0.001) dir.set(0, 1, 0);
+        targetPos = lookTarget.clone().add(dir.multiplyScalar(targetRadius));
+      } else {
+        targetPos = anchor.clone().sub(shipForward.clone().multiplyScalar(targetRadius)).add(shipUp.clone().multiplyScalar(targetRadius * 0.28));
+      }
+
+      this.camera.position.lerp(targetPos, 0.08);
+      this.camera.up.lerp(shipUp, 0.1);
+      this.camera.lookAt(lookTarget);
+    } else {
+      // Standard gameplay camera follow
+      this.camera.up.lerp(shipUp, 0.1);
+      this.camera.lookAt(anchor);
+    }
+
+    // Universal planet clipping protection
+    if (currentPlanet && currentSystem && currentSystem.planetMeshes) {
+      const pIdx = currentSystem.planets.indexOf(currentPlanet);
+      const pMesh = currentSystem.planetMeshes[pIdx];
+      if (pMesh) {
+        const minCamDist = currentPlanet.radius * 1.12;
+        const distToPlanet = this.camera.position.distanceTo(pMesh.position);
+        if (distToPlanet < minCamDist) {
+          const pushDir = this.camera.position.clone().sub(pMesh.position).normalize();
+          if (pushDir.lengthSq() < 0.001) pushDir.set(0, 1, 0);
+          this.camera.position.copy(pMesh.position).add(pushDir.multiplyScalar(minCamDist));
+          this.camera.lookAt(anchor);
+        }
+      }
+    }
+
+    this.lastAnchor.copy(anchor);
+  }
+}
+camRig = new CameraRig(camera, ship);
+
+// Pointer Navigation (Intuitive Controls, Non-Inverted, Unconstrained 360)
+let dragging = false, lastX = 0, lastY = 0;
+renderer.domElement.addEventListener('pointerdown', e => { dragging = true; lastX = e.clientX; lastY = e.clientY; });
+addEventListener('pointerup', () => dragging = false);
+addEventListener('pointermove', e => {
+  if(!dragging) return;
+  const dx = (e.clientX - lastX) * 0.005, dy = (e.clientY - lastY) * 0.005;
+  lastX = e.clientX; lastY = e.clientY;
+  camRig.rotate(-dx, dy); // Both axes natural & continuous
+});
+renderer.domElement.addEventListener('wheel', e => { camRig.zoom(e.deltaY * 0.1); }, { passive: true });
+
+document.querySelectorAll('#camBar button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('#camBar button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    camRig.setMode(btn.dataset.mode);
+  });
+});
+
+/* ============================================================
+   WARP TUNNEL & SPEED LINES EFFECT
+   ============================================================ */
+const tunnelMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+  uniforms: { uTime: { value: 0 }, uSpeed: { value: 1.0 } },
+  vertexShader: `
+    varying vec2 vUv; varying float vDist;
+    void main(){
+      vUv = uv; vDist = length(position.xy);
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }`,
+  fragmentShader: `
+    uniform float uTime; uniform float uSpeed;
+    varying vec2 vUv; varying float vDist;
+    void main(){
+      float stripes = sin(vUv.y * 60.0 - uTime * uSpeed * 25.0);
+      stripes = pow(max(stripes, 0.0), 5.0);
+      float glow = smoothstep(1.0, 0.2, vDist / 50.0);
+      vec3 color = vec3(0.9, 0.95, 1.0) * (stripes * 2.2 + glow * 0.5);
+      float alpha = clamp(stripes + glow * 0.3, 0.0, 1.0);
+      gl_FragColor = vec4(color, alpha);
+    }`
+});
+const tunnelGeo = new THREE.CylinderGeometry(60, 60, 1200, 32, 1, true);
+tunnelGeo.rotateX(Math.PI / 2);
+const tunnelMesh = new THREE.Mesh(tunnelGeo, tunnelMat);
+tunnelMesh.visible = false;
+scene.add(tunnelMesh);
+
+// Warp Particle Streaks
+const streakCount = 600;
+const streakGeo = new THREE.BufferGeometry();
+const streakPos = new Float32Array(streakCount * 3);
+for(let i=0; i<streakCount; i++){
+  const r = 5 + Math.random()*45, a = Math.random()*Math.PI*2;
+  streakPos[i*3]   = Math.cos(a)*r;
+  streakPos[i*3+1] = Math.sin(a)*r;
+  streakPos[i*3+2] = (Math.random()-0.5)*1200;
+}
+streakGeo.setAttribute('position', new THREE.BufferAttribute(streakPos, 3));
+const streakMat = new THREE.PointsMaterial({ color: 0xffffff, size: 2.5, transparent: true, opacity: 0.0, blending: THREE.AdditiveBlending });
+const streaks = new THREE.Points(streakGeo, streakMat);
+streaks.visible = false;
+scene.add(streaks);
+
+/* ============================================================
+   TRAVEL & CUTSCENE SYSTEM
+   (Ship aligns towards target planet/system, accelerates away, warp tunnel, decelerates into orbit)
+   ============================================================ */
+const travelState = {
+  phase: 'idle', // 'idle' | 'aligning' | 'accelerating' | 'warping' | 'arriving'
+  t: 0,
+  targetSysSeed: null,
+  targetPlanetIdx: 0,
+  prevCamMode: 'cockpit',
+  targetDir: new THREE.Vector3(0, 0, -1),
+  startPos: new THREE.Vector3()
+};
+
+const cutsceneBanner = document.getElementById('cutsceneBanner');
+const cutsceneTitle  = document.getElementById('cutsceneTitle');
+const cutsceneSub    = document.getElementById('cutsceneSub');
+
+function startTravelCutscene(sysSeed, planetIdx, distanceKm){
+  if(travelState.phase !== 'idle') return;
+
+  travelState.phase = 'aligning';
+  travelState.t = 0;
+  travelState.targetSysSeed = sysSeed;
+  travelState.targetPlanetIdx = planetIdx;
+  travelState.prevCamMode = camRig.mode;
+  travelState.startPos.copy(ship.position);
+
+  // Compute 3D target direction vector towards selected planet or system
+  let targetWorldPos = null;
+  if (sysSeed === currentSystem.seed) {
+    const targetPMesh = currentSystem.planetMeshes[planetIdx];
+    if (targetPMesh) targetWorldPos = targetPMesh.position.clone();
+  } else {
+    const targetSys = nearbySystems.find(s => s.seed === sysSeed);
+    if (targetSys) {
+      const gDx = targetSys.galaxyPos[0];
+      const gDz = targetSys.galaxyPos[1];
+      const gVec = new THREE.Vector3(gDx, 0.15, gDz).normalize();
+      targetWorldPos = ship.position.clone().add(gVec.multiplyScalar(500000));
+    }
+  }
+  if (!targetWorldPos) {
+    targetWorldPos = ship.position.clone().add(new THREE.Vector3(0, 0, -100000));
+  }
+
+  travelState.targetDir.copy(targetWorldPos.clone().sub(ship.position).normalize());
+
+  // Reset starfield position & streaks
+  if (starfieldMesh) starfieldMesh.position.set(0, 0, 0);
+  streaks.visible = false;
+  streakMat.opacity = 0.0;
+
+  // Initialize initial cutscene camera targets smoothly from current camera state
+  camRig.cutsceneCamPos.copy(camera.position);
+  camRig.cutsceneLookAt.copy(ship.position);
+
+  // Activate Cinematic Film Letterbox
+  document.body.classList.add('cutscene');
+  cutsceneBanner.classList.add('show');
+  cutsceneTitle.textContent = 'KURS-AUSRICHTUNG';
+  cutsceneSub.textContent = 'RAUMSCHIFF RICHTET SICH AUF ZIEL-VEKTOR AUS';
+
+  closeMap();
+}
+
+function updateTravelCutscene(dt){
+  if(travelState.phase === 'idle') return;
+
+  travelState.t += dt;
+
+  if(travelState.phase === 'aligning'){
+    // Engine flames remain inactive during turn alignment
+    ship.userData.engineFlames.forEach(flame => {
+      flame.scale.set(0.01, 0.01, 0.01);
+    });
+
+    streaks.visible = false;
+    streakMat.opacity = 0.0;
+
+    // Reset camera FOV to baseline 60
+    if (Math.abs(camera.fov - 60) > 0.1) {
+      camera.fov = THREE.MathUtils.lerp(camera.fov, 60, 0.1);
+      camera.updateProjectionMatrix();
+    }
+
+    // Preserve ship radial-up orientation relative to starting planet
+    const pIdx = currentSystem.planets.indexOf(currentPlanet);
+    const pMesh = currentSystem.planetMeshes[pIdx];
+    const planetUp = pMesh ? ship.position.clone().sub(pMesh.position).normalize() : new THREE.Vector3(0, 1, 0);
+
+    const back = travelState.targetDir.clone().negate();
+    let right = new THREE.Vector3().crossVectors(planetUp, back).normalize();
+    if (right.lengthSq() < 0.001) right.set(1, 0, 0);
+    const up = new THREE.Vector3().crossVectors(back, right).normalize();
+
+    _mRot.makeBasis(right, up, back);
+    _qTarget.setFromRotationMatrix(_mRot);
+
+    // Smoothly slerp ship quaternion towards target alignment
+    ship.quaternion.slerp(_qTarget, 0.05);
+
+    const angleRemaining = ship.quaternion.angleTo(_qTarget);
+
+    // Camera placed directly behind ship facing forward towards destination
+    const shipForward = new THREE.Vector3(0, 0, -1).applyQuaternion(ship.quaternion);
+    const shipUp = new THREE.Vector3(0, 1, 0).applyQuaternion(ship.quaternion);
+    const targetCamPos = ship.position.clone().sub(shipForward.clone().multiplyScalar(28)).add(shipUp.clone().multiplyScalar(7));
+
+    // Planet distance camera safety
+    if (pMesh) {
+      const minDist = currentPlanet.radius * 1.12;
+      if (targetCamPos.distanceTo(pMesh.position) < minDist) {
+        const dir = targetCamPos.clone().sub(pMesh.position).normalize();
+        targetCamPos.copy(pMesh.position).add(dir.multiplyScalar(minDist));
+      }
+    }
+
+    camRig.cutsceneCamPos.lerp(targetCamPos, 0.1);
+    camRig.cutsceneLookAt.copy(ship.position.clone().add(shipForward.clone().multiplyScalar(40)));
+
+    if (angleRemaining > 0.08) {
+      cutsceneTitle.textContent = 'KURS-AUSRICHTUNG';
+      cutsceneSub.textContent = `RAUMSCHIFF RICHTET SICH AUS... (${(angleRemaining * 180 / Math.PI).toFixed(0)}° VERBLEIBEND)`;
+    } else {
+      cutsceneTitle.textContent = 'KURS BEREIT';
+      cutsceneSub.textContent = 'ZIEL-VEKTOR ERFASST - SCHUB-TRIEBWERKE VORBEREITET';
+    }
+
+    if(travelState.t > 1.8 && (angleRemaining < 0.08 || travelState.t > 3.5)){
+      travelState.phase = 'accelerating';
+      travelState.t = 0;
+      cutsceneTitle.textContent = 'ÜBERSCHALL-SCHUB';
+      cutsceneSub.textContent = 'TRIEBWERKE ZÜNDEN - ORBIT WIRD VERLASSEN';
+    }
+  }
+  else if(travelState.phase === 'accelerating'){
+    const accelDuration = 4.2;
+    const accelProgress = Math.min(1.0, travelState.t / accelDuration);
+
+    // Dynamic engine thrusters flare up up to 7x plasma trail!
+    const flameLen = 2.0 + Math.pow(accelProgress, 1.8) * 6.5;
+    ship.userData.engineFlames.forEach(flame => {
+      flame.scale.set(1.5 + accelProgress*0.8, flameLen + Math.random()*0.8, 1.5 + accelProgress*0.8);
+    });
+
+    // Snappy velocity buildup starting immediately with high launch thrust
+    const currentSpeedKmS = Math.pow(accelProgress, 1.8) * 282000 + 3000;
+    const shipForward = new THREE.Vector3(0, 0, -1).applyQuaternion(ship.quaternion);
+    const shipStep = (currentSpeedKmS / 10) * dt;
+    ship.position.addScaledVector(shipForward, shipStep);
+
+    // Accelerate background starfield in the OPPOSITE direction (-shipForward)
+    if (starfieldMesh) {
+      const oppDir = shipForward.clone().negate();
+      const oppStarSpeed = (6000 + Math.pow(accelProgress, 2.2) * 160000) * dt;
+      starfieldMesh.position.addScaledVector(oppDir, oppStarSpeed);
+    }
+
+    // Dynamic camera FOV stretch (60° -> 105° hyperspace stretch effect!)
+    const targetFov = 60 + Math.pow(accelProgress, 2.0) * 45;
+    camera.fov = THREE.MathUtils.lerp(camera.fov, targetFov, 0.12);
+    camera.updateProjectionMatrix();
+
+    // High-speed camera vibration/shake with initial engine launch recoil
+    const shake = (Math.random() - 0.5) * Math.pow(accelProgress, 2.5) * 3.5;
+    const recoil = Math.sin(Math.min(Math.PI, accelProgress * Math.PI)) * 14;
+    const targetCamPos = ship.position.clone().sub(shipForward.clone().multiplyScalar(30 + recoil)).add(new THREE.Vector3(shake, 8 + shake, shake));
+    camRig.cutsceneCamPos.copy(targetCamPos);
+    camRig.cutsceneLookAt.copy(ship.position).add(shipForward.clone().multiplyScalar(50));
+
+    // Particle star streaks accelerate in opposite direction instantly
+    streaks.visible = true;
+    streakMat.opacity = Math.min(1.0, accelProgress * 3.0);
+    streaks.position.copy(ship.position);
+    streaks.quaternion.copy(ship.quaternion);
+    const posAttr = streakGeo.attributes.position;
+    const streakSpeed = 350 + Math.pow(accelProgress, 2) * 2400;
+    for(let i=0; i<streakCount; i++){
+      posAttr.array[i*3+2] += dt * streakSpeed;
+      if(posAttr.array[i*3+2] > 600) posAttr.array[i*3+2] = -600;
+    }
+    posAttr.needsUpdate = true;
+
+    // Relativistic Speedometer HUD Display
+    const cRatio = (currentSpeedKmS / 299792).toFixed(2);
+    const speedStr = Math.floor(currentSpeedKmS).toLocaleString('de-DE');
+    document.getElementById('speedVal').textContent = `${speedStr} km/s (${cRatio}c)`;
+
+    if (accelProgress > 0.6) {
+      cutsceneTitle.textContent = 'EXTREME RELATIVISTISCHE BESCHLEUNIGUNG';
+      cutsceneSub.textContent = `GESCHWINDIGKEIT: ${speedStr} KM/S (${cRatio}C) - HYPERRAUM-SPRUNG STEHT BEVOR!`;
+    } else {
+      cutsceneTitle.textContent = 'ÜBERSCHALL-SCHUB';
+      cutsceneSub.textContent = `GESCHWINDIGKEIT: ${speedStr} KM/S (${cRatio}C) - ORBIT WIRD VERLASSEN`;
+    }
+
+    if(travelState.t > accelDuration){
+      travelState.phase = 'warping';
+      travelState.t = 0;
+
+      // Hide planetary system, show full warp tunnel
+      systemGroup.visible = false;
+      tunnelMesh.visible = true;
+
+      cutsceneTitle.textContent = 'HYPERRAUM-SPRUNG';
+      cutsceneSub.textContent = 'RAUM-ZEIT-KRÜMMUNG AKTIV';
+    }
+  }
+  else if(travelState.phase === 'warping'){
+    // Engine flames at hyperdrive intensity
+    ship.userData.engineFlames.forEach(flame => {
+      flame.scale.set(2.0, 4.2 + Math.random()*1.0, 2.0);
+    });
+
+    // Hold warp FOV at 85°
+    if (Math.abs(camera.fov - 85) > 0.1) {
+      camera.fov = THREE.MathUtils.lerp(camera.fov, 85, 0.08);
+      camera.updateProjectionMatrix();
+    }
+
+    const warpProgress = Math.min(1.0, travelState.t / 5.0);
+
+    // Tunnel shader & particles speed up continuously inside the warp tunnel!
+    tunnelMat.uniforms.uTime.value += dt;
+    const targetTunnelSpeed = 3.0 + Math.pow(warpProgress, 1.8) * 9.0;
+    tunnelMat.uniforms.uSpeed.value = THREE.MathUtils.lerp(tunnelMat.uniforms.uSpeed.value, targetTunnelSpeed, 0.08);
+
+    tunnelMesh.position.copy(ship.position);
+    tunnelMesh.quaternion.copy(ship.quaternion);
+
+    streaks.visible = true;
+    streakMat.opacity = 1.0;
+    streaks.position.copy(ship.position);
+    streaks.quaternion.copy(ship.quaternion);
+
+    const posAttr = streakGeo.attributes.position;
+    const warpStreakSpeed = 900 + Math.pow(warpProgress, 2.2) * 4500;
+    for(let i=0; i<streakCount; i++){
+      posAttr.array[i*3+2] += dt * warpStreakSpeed;
+      if(posAttr.array[i*3+2] > 600) posAttr.array[i*3+2] = -600;
+    }
+    posAttr.needsUpdate = true;
+
+    const shipForward = new THREE.Vector3(0, 0, -1).applyQuaternion(ship.quaternion);
+    camRig.cutsceneCamPos.copy(ship.position).sub(shipForward.clone().multiplyScalar(32)).add(new THREE.Vector3(0, 8, 0));
+    camRig.cutsceneLookAt.copy(ship.position).add(shipForward.clone().multiplyScalar(50));
+
+    const warpWarpSpeed = (299792 * (10 + travelState.t * 50)).toFixed(0);
+    document.getElementById('speedVal').textContent = `${parseInt(warpWarpSpeed).toLocaleString('de-DE')} km/s (WARP)`;
+
+    // Bright flash of light before dropping out of warp
+    if (travelState.t > 4.2) {
+      const flashEl = document.getElementById('warpFlash');
+      if (flashEl) flashEl.style.opacity = Math.min(1.0, (travelState.t - 4.2) / 0.7);
+    }
+
+    if(travelState.t > 5.0){
+      travelState.phase = 'arriving';
+      travelState.t = 0;
+
+      if(travelState.targetSysSeed !== currentSystem.seed){
+        currentSystem = travelState.targetSysSeed === currentSeed ? generateSystem(currentSeed) : nearbySystems.find(s=>s.seed===travelState.targetSysSeed);
+        buildSystemVisual(currentSystem);
+        document.getElementById('sysName').textContent = currentSystem.name;
+        document.getElementById('starTypeVal').textContent = currentSystem.starType.type;
+        document.getElementById('gravityVal').textContent = currentSystem.starType.gravityText;
+      }
+      
+      const newPlanet = currentSystem.planets[travelState.targetPlanetIdx];
+      const newPMesh  = currentSystem.planetMeshes[travelState.targetPlanetIdx];
+      setOrbitAroundPlanet(newPlanet, newPMesh);
+
+      // Define approach vector: start out 16,000 units back along travel direction
+      const targetOrb = calcOrbitalTransform(newPMesh, shipOrbit.radius, shipOrbit.angle, shipOrbit.speed);
+      const backDir = travelState.targetDir.clone().negate();
+
+      travelState.entryPos = targetOrb.pos.clone().add(backDir.clone().multiplyScalar(16000));
+
+      // Initial arrival quaternion matches arrival vector with planet radial up
+      const initialUp = travelState.entryPos.clone().sub(newPMesh.position).normalize();
+      let arrRight = new THREE.Vector3().crossVectors(initialUp, backDir).normalize();
+      if (arrRight.lengthSq() < 0.001) arrRight.set(1, 0, 0);
+      const arrUp = new THREE.Vector3().crossVectors(backDir, arrRight).normalize();
+      _mRot.makeBasis(arrRight, arrUp, backDir);
+      travelState.entryQuat = new THREE.Quaternion().setFromRotationMatrix(_mRot);
+
+      ship.position.copy(travelState.entryPos);
+      ship.quaternion.copy(travelState.entryQuat);
+
+      systemGroup.visible = true;
+
+      const flashEl = document.getElementById('warpFlash');
+      if (flashEl) flashEl.style.opacity = '0.0';
+
+      cutsceneTitle.textContent = 'HYPERRAUM-AUSTRIFT & BREMSUNG';
+      cutsceneSub.textContent = `GEGENSCHUB-TRIEBWERKE GEZÜNDET - EINTREFFEN BEI ${currentPlanet.name}`;
+    }
+  }
+  else if(travelState.phase === 'arriving'){
+    const arriveProgress = Math.min(1.0, travelState.t / 4.8);
+
+    // Collapsing warp rift and dissipating particle streaks
+    if (travelState.t < 0.8) {
+      tunnelMesh.visible = true;
+      const riftScale = 1.0 - (travelState.t / 0.8);
+      tunnelMesh.scale.set(riftScale, riftScale, 1.0);
+    } else {
+      tunnelMesh.visible = false;
+      tunnelMesh.scale.set(1, 1, 1);
+    }
+
+    if (travelState.t < 1.5) {
+      streaks.visible = true;
+      streakMat.opacity = 1.0 - (travelState.t / 1.5);
+      streaks.position.copy(ship.position);
+      streaks.quaternion.copy(ship.quaternion);
+      const posAttr = streakGeo.attributes.position;
+      for(let i=0; i<streakCount; i++){
+        posAttr.array[i*3+2] += dt * (1200 * (1 - travelState.t / 1.5));
+        if(posAttr.array[i*3+2] > 600) posAttr.array[i*3+2] = -600;
+      }
+      posAttr.needsUpdate = true;
+    } else {
+      streaks.visible = false;
+      streakMat.opacity = 0.0;
+    }
+
+    // Exponential velocity drop out of warp (285,000 km/s -> 180 km/s orbital speed)
+    const currentSpeedKmS = Math.pow(1.0 - arriveProgress, 3.2) * 285000 + 180;
+    const speedStr = Math.floor(currentSpeedKmS).toLocaleString('de-DE');
+    document.getElementById('speedVal').textContent = `${speedStr} km/s`;
+
+    cutsceneTitle.textContent = 'HYPERRAUM-AUSTRIFT & BREMSUNG';
+    cutsceneSub.textContent = `GEGENSCHUB-TRIEBWERKE GEZÜNDET: ${speedStr} KM/S - ORBIT-EINTREFFEN BEI ${currentPlanet.name}`;
+
+    // Reverse braking thrusters flare up and dissipate as speed normalizes
+    const flameIntensity = Math.pow(1.0 - arriveProgress, 2.0);
+    ship.userData.engineFlames.forEach(flame => {
+      flame.scale.set(0.8 + flameIntensity * 2.8, 1.2 + flameIntensity * 4.5, 0.8 + flameIntensity * 2.8);
+    });
+
+    // Camera FOV smoothly normalizes back to 60°
+    if (Math.abs(camera.fov - 60) > 0.1) {
+      camera.fov = THREE.MathUtils.lerp(camera.fov, 60, 0.08);
+      camera.updateProjectionMatrix();
+    }
+
+    // Advance orbit angle naturally during approach
+    shipOrbit.angle += shipOrbit.speed * dt;
+
+    const newPMesh = currentSystem.planetMeshes[currentSystem.planets.indexOf(currentPlanet)];
+    const targetOrb = calcOrbitalTransform(newPMesh, shipOrbit.radius, shipOrbit.angle, shipOrbit.speed);
+
+    // Smooth cubic easing into final orbit position
+    const easeProgress = Math.pow(arriveProgress, 0.7);
+    ship.position.lerpVectors(travelState.entryPos, targetOrb.pos, easeProgress);
+
+    // Smooth slerp into exact target orbital rotation
+    const slerpFactor = 0.02 + arriveProgress * 0.15;
+    ship.quaternion.slerp(targetOrb.quat, slerpFactor);
+
+    // Camera stays firmly behind ship observing the planet approach
+    const shipForward = new THREE.Vector3(0, 0, -1).applyQuaternion(ship.quaternion);
+    const shipUp = new THREE.Vector3(0, 1, 0).applyQuaternion(ship.quaternion);
+    const shake = (Math.random() - 0.5) * flameIntensity * 1.5;
+
+    const targetCamPos = ship.position.clone().sub(shipForward.clone().multiplyScalar(30)).add(shipUp.clone().multiplyScalar(8)).add(new THREE.Vector3(shake, shake, shake));
+
+    // Protect camera from planet geometry
+    const minCamDist = currentPlanet.radius * 1.15;
+    if (targetCamPos.distanceTo(newPMesh.position) < minCamDist) {
+      const away = targetCamPos.clone().sub(newPMesh.position).normalize();
+      targetCamPos.copy(newPMesh.position).add(away.multiplyScalar(minCamDist));
+    }
+
+    camRig.cutsceneCamPos.copy(targetCamPos);
+    camRig.cutsceneLookAt.copy(ship.position).add(shipForward.clone().multiplyScalar(40));
+
+    if(travelState.t > 4.8){
+      // Ensure 100% exact alignment before handing back to idle
+      ship.position.copy(targetOrb.pos);
+      ship.quaternion.copy(targetOrb.quat);
+
+      travelState.phase = 'idle';
+      if (starfieldMesh) starfieldMesh.position.set(0, 0, 0);
+      document.body.classList.remove('cutscene');
+      cutsceneBanner.classList.remove('show');
+
+      ship.userData.engineFlames.forEach(flame => flame.scale.set(1, 1, 1));
+
+      camRig.setMode(travelState.prevCamMode);
+      document.querySelectorAll('#camBar button').forEach(b => {
+        b.classList.toggle('active', b.dataset.mode === travelState.prevCamMode);
+      });
+    }
+  }
+}
+
+/* ============================================================
+   SYSTEM & GALACTIC MAP OVERLAY (DYNAMIC ANIMATED PLANETS)
+   ============================================================ */
+const mapOverlay = document.getElementById('mapOverlay');
+const mapCanvas  = document.getElementById('mapCanvas');
+const mctx       = mapCanvas.getContext('2d');
+let mapView      = 'system';
+let mapHitboxes  = [];
+
+function resizeMapCanvas(){
+  mapCanvas.width  = mapCanvas.clientWidth * (window.devicePixelRatio || 1);
+  mapCanvas.height = mapCanvas.clientHeight * (window.devicePixelRatio || 1);
+}
+function openMap(){ mapOverlay.classList.add('open'); resizeMapCanvas(); drawMap(); }
+function closeMap(){ mapOverlay.classList.remove('open'); }
+
+document.getElementById('btnMap').onclick = openMap;
+document.getElementById('mapClose').onclick = closeMap;
+document.querySelectorAll('#mapHeader .tabs button').forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll('#mapHeader .tabs button').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    mapView = b.dataset.view;
+    drawMap();
+  };
+});
+
+function drawMap(){
+  const w = mapCanvas.width, h = mapCanvas.height;
+  const dpr = window.devicePixelRatio || 1;
+  mctx.clearRect(0, 0, w, h);
+  mctx.fillStyle = '#04070c'; mctx.fillRect(0, 0, w, h);
+  mapHitboxes = [];
+
+  if(mapView === 'system'){
+    const cx = w/2, cy = h/2;
+    const maxOrbit = Math.max(...currentSystem.planets.map(p => p.orbitR));
+    const scale = Math.min(w, h) * 0.42 / maxOrbit;
+
+    // Draw orbit rings
+    mctx.strokeStyle = 'rgba(255, 255, 255, 0.15)';
+    currentSystem.planets.forEach(p => {
+      mctx.beginPath(); mctx.arc(cx, cy, p.orbitR * scale, 0, Math.PI*2); mctx.stroke();
+    });
+
+    // Sun
+    const sColorHex = '#' + (currentSystem.starType ? currentSystem.starType.color.toString(16).padStart(6, '0') : 'fff2c8');
+    mctx.fillStyle = sColorHex; mctx.beginPath(); mctx.arc(cx, cy, 14 * dpr, 0, Math.PI*2); mctx.fill();
+
+    // Planets move dynamically on the map in real-time!
+    currentSystem.planets.forEach((p, i) => {
+      const pMesh = currentSystem.planetMeshes[i];
+      const px = cx + (pMesh.position.x) * scale;
+      const py = cy + (pMesh.position.z) * scale;
+      const isCurrent = p === currentPlanet;
+
+      mctx.fillStyle = isCurrent ? '#ffffff' : '#8fb4ff';
+      mctx.beginPath(); mctx.arc(px, py, (isCurrent ? 8 : 6) * dpr, 0, Math.PI*2); mctx.fill();
+
+      mctx.font = `${11 * dpr}px Orbitron, sans-serif`;
+      mctx.fillStyle = isCurrent ? '#ffffff' : '#8fb4ff';
+      mctx.fillText(`${p.name}${isCurrent ? ' (ORBIT)' : ''}`, px + 12 * dpr, py + 4 * dpr);
+
+      mapHitboxes.push({ x: px, y: py, r: 20 * dpr, action: () => {
+        if(isCurrent) return;
+        startTravelCutscene(currentSystem.seed, i, Math.abs(p.realDistanceKm - currentPlanet.realDistanceKm));
+      }});
+    });
+  } else {
+    // Galactic View
+    const cx = w/2, cy = h/2, S = Math.min(w, h) * 0.38;
+    mctx.fillStyle = '#ffffff'; mctx.beginPath(); mctx.arc(cx, cy, 10 * dpr, 0, Math.PI*2); mctx.fill();
+    mctx.font = `${11 * dpr}px Orbitron, sans-serif`;
+    mctx.fillStyle = '#cfe0ff'; mctx.fillText(currentSystem.name + ' (STANDORT)', cx + 14 * dpr, cy);
+
+    nearbySystems.forEach(sys => {
+      const px = cx + sys.galaxyPos[0]*S, py = cy + sys.galaxyPos[1]*S;
+      mctx.strokeStyle = 'rgba(255, 255, 255, 0.12)';
+      mctx.beginPath(); mctx.moveTo(cx, cy); mctx.lineTo(px, py); mctx.stroke();
+
+      mctx.fillStyle = '#eaf2ff'; mctx.beginPath(); mctx.arc(px, py, 7 * dpr, 0, Math.PI*2); mctx.fill();
+      mctx.fillStyle = '#8fb4ff'; mctx.fillText(sys.name, px + 10 * dpr, py + 4 * dpr);
+
+      const distKm = Math.hypot(sys.galaxyPos[0], sys.galaxyPos[1]) * 4.5e8;
+      mapHitboxes.push({ x: px, y: py, r: 20 * dpr, action: () => startTravelCutscene(sys.seed, 0, distKm) });
+    });
+  }
+}
+
+mapCanvas.addEventListener('click', e => {
+  const rect = mapCanvas.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  const x = (e.clientX - rect.left) * dpr, y = (e.clientY - rect.top) * dpr;
+  for(const hb of mapHitboxes){
+    if(Math.hypot(x - hb.x, y - hb.y) < hb.r){ hb.action(); return; }
+  }
+});
+addEventListener('resize', () => { if(mapOverlay.classList.contains('open')){ resizeMapCanvas(); drawMap(); } });
+
+/* ============================================================
+   DRONE SYSTEM (SMALL SLEEK PROBES FLYING TO PLANET SURFACE)
+   ============================================================ */
+const resources = { ore: 0, minerals: 0, drones: 2 };
+function refreshResourceHUD(){
+  document.getElementById('resOre').textContent = Math.floor(resources.ore);
+  document.getElementById('resMin').textContent = Math.floor(resources.minerals);
+  document.getElementById('resDrones').textContent = resources.drones;
+}
+refreshResourceHUD();
+
+function makeDroneMesh(){
+  const g = new THREE.Group();
+
+  // Small compact probe body
+  const core = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.25),
+    new THREE.MeshStandardMaterial({ color: 0xeaf2ff, emissive: 0x38bdf8, emissiveIntensity: 1.5, metalness: 0.9, roughness: 0.1 })
+  );
+  g.add(core);
+
+  // High-visibility glowing beacon light
+  const beacon = new THREE.PointLight(0x38bdf8, 3.0, 150);
+  g.add(beacon);
+
+  // Thruster ring halo
+  const halo = new THREE.Mesh(
+    new THREE.TorusGeometry(0.32, 0.05, 8, 16),
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.85 })
+  );
+  halo.rotation.x = Math.PI/2;
+  g.add(halo);
+
+  return g;
+}
+
+class ResearchDrone {
+  constructor(pMesh, planetRadius){
+    this.mesh = makeDroneMesh(); scene.add(this.mesh);
+    this.mesh.position.copy(ship.position);
+
+    // Pick random spot on planet surface to scan
+    const randomDir = new THREE.Vector3((Math.random()-0.5)*2, (Math.random()-0.5)*2, (Math.random()-0.5)*2).normalize();
+    this.surfacePoint = pMesh.position.clone().addScaledVector(randomDir, planetRadius + 15);
+
+    this.state = 'descent';
+    this.timer = 4.0;
+  }
+  update(dt, pMesh){
+    if(this.state === 'descent'){
+      // Fly directly down to planet surface
+      this.mesh.position.lerp(this.surfacePoint, 0.035);
+      this.mesh.lookAt(this.surfacePoint);
+      if(this.mesh.position.distanceTo(this.surfacePoint) < 30){
+        this.state = 'scan';
+        this.timer = 4.0;
+      }
+    } else if(this.state === 'scan'){
+      this.mesh.rotation.y += dt*4;
+      this.timer -= dt;
+      if(this.timer <= 0){ this.state = 'return'; }
+    } else if(this.state === 'return'){
+      // Fly back to ship
+      this.mesh.position.lerp(ship.position, 0.04);
+      this.mesh.lookAt(ship.position);
+      if(this.mesh.position.distanceTo(ship.position) < 12){
+        resources.minerals += 15 + Math.random()*20;
+        refreshResourceHUD();
+        scene.remove(this.mesh);
+        this.done = true;
+      }
+    }
+  }
+}
+
+class MiningDrone {
+  constructor(targetSurfacePos){
+    this.mesh = makeDroneMesh(); scene.add(this.mesh);
+    this.mesh.position.copy(ship.position);
+    this.state = 'descent';
+    this.target = targetSurfacePos;
+    this.mineTimer = 6.0;
+  }
+  update(dt){
+    if(this.state === 'descent'){
+      // Fly directly down to target spot on planet
+      this.mesh.position.lerp(this.target, 0.035);
+      this.mesh.lookAt(this.target);
+      if(this.mesh.position.distanceTo(this.target) < 25) this.state = 'mine';
+    } else if(this.state === 'mine'){
+      this.mineTimer -= dt;
+      this.mesh.rotation.x += dt*5;
+      if(this.mineTimer <= 0){ this.state = 'return'; }
+    } else if(this.state === 'return'){
+      // Fly back to ship
+      this.mesh.position.lerp(ship.position, 0.04);
+      this.mesh.lookAt(ship.position);
+      if(this.mesh.position.distanceTo(ship.position) < 12){
+        resources.ore += 25 + Math.random()*25;
+        refreshResourceHUD();
+        scene.remove(this.mesh);
+        this.done = true;
+      }
+    }
+  }
+}
+
+const activeDrones = [];
+document.getElementById('launchResearch').onclick = () => {
+  if(resources.drones <= 0 || travelState.phase !== 'idle') return;
+  const idx = currentSystem.planets.indexOf(currentPlanet);
+  const pMesh = currentSystem.planetMeshes[idx];
+  resources.drones--; refreshResourceHUD();
+  activeDrones.push(new ResearchDrone(pMesh, currentPlanet.radius));
+};
+
+let pendingMiningTarget = null;
+document.getElementById('launchMining').onclick = () => {
+  if(resources.drones <= 0 || travelState.phase !== 'idle') return;
+  const idx = currentSystem.planets.indexOf(currentPlanet);
+  const pMesh = currentSystem.planetMeshes[idx];
+
+  let targetWorldPos;
+  if(pendingMiningTarget){
+    targetWorldPos = pMesh.localToWorld(pendingMiningTarget.clone());
+  } else {
+    const randomDir = new THREE.Vector3((Math.random()-0.5)*2, (Math.random()-0.5)*2, (Math.random()-0.5)*2).normalize();
+    targetWorldPos = pMesh.position.clone().addScaledVector(randomDir, currentPlanet.radius + 10);
+  }
+
+  resources.drones--; refreshResourceHUD();
+  activeDrones.push(new MiningDrone(targetWorldPos));
+};
+
+document.getElementById('buildDrone').onclick = () => {
+  if(resources.ore >= 30 && resources.minerals >= 15){
+    resources.ore -= 30; resources.minerals -= 15; resources.drones++;
+    refreshResourceHUD();
+  }
+};
+
+const btnDrones  = document.getElementById('btnDrones');
+const dronePanel = document.getElementById('dronePanel');
+btnDrones.onclick = () => dronePanel.classList.toggle('open');
+
+// Click Planet Surface to set Drone Mining Target
+const raycaster = new THREE.Raycaster();
+const mouseNDC  = new THREE.Vector2();
+renderer.domElement.addEventListener('click', e => {
+  if(!dronePanel.classList.contains('open') || dragging || travelState.phase !== 'idle') return;
+  mouseNDC.x = (e.clientX / innerWidth) * 2 - 1;
+  mouseNDC.y = -(e.clientY / innerHeight) * 2 + 1;
+  raycaster.setFromCamera(mouseNDC, camera);
+
+  const idx = currentSystem.planets.indexOf(currentPlanet);
+  const pMesh = currentSystem.planetMeshes[idx];
+  const hits = raycaster.intersectObject(pMesh);
+  if(hits.length){
+    pendingMiningTarget = pMesh.worldToLocal(hits[0].point.clone());
+  }
+});
+
+/* ============================================================
+   SHUTTLE MODULE
+   ============================================================ */
+let shuttleDeployed = false;
+document.getElementById('btnShuttle').onclick = (e) => {
+  shuttleDeployed = !shuttleDeployed;
+  e.target.textContent = shuttleDeployed ? 'SHUTTLE ANDOCKEN' : 'SHUTTLE ABKOPPELN';
+};
+
+/* ============================================================
+   RESIZE & MAIN ANIMATION LOOP
+   ============================================================ */
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+const clock = new THREE.Clock();
+function animate(){
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+
+  updateOrbits(dt);
+  updateTravelCutscene(dt);
+
+  // Shuttle deployment animation relative to main ship
+  const shuttle = ship.userData.shuttle;
+  const targetY = shuttleDeployed ? -3.5 : -0.65;
+  shuttle.position.y += (targetY - shuttle.position.y) * 0.05;
+
+  // Active Drones update
+  const idx = currentSystem.planets.indexOf(currentPlanet);
+  const pMesh = currentSystem.planetMeshes[idx];
+  for(let i = activeDrones.length - 1; i >= 0; i--){
+    const d = activeDrones[i];
+    if(d instanceof ResearchDrone) d.update(dt, pMesh); else d.update(dt);
+    if(d.done) activeDrones.splice(i, 1);
+  }
+
+  // Animate dynamic planet orbits on map overlay if open
+  if (mapOverlay.classList.contains('open')) {
+    drawMap();
+  }
+
+  camRig.update(dt);
+  renderer.render(scene, camera);
+}
+animate();
+</script>
+</body>
+</html>
