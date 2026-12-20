@@ -1555,7 +1555,7 @@ document.getElementById('launchResearch').onclick = () => {
   if(resources.drones <= 0 || travelState.phase !== 'idle') return;
   const idx = currentSystem.planets.indexOf(currentPlanet);
   const pMesh = currentSystem.planetMeshes[idx];
-  resources.drones--; refreshResourceHUD();
+  if(!window.__nxsInfDrones) resources.drones--; refreshResourceHUD();
   activeDrones.push(new ResearchDrone(pMesh, currentPlanet.radius));
 };
 
@@ -1573,7 +1573,7 @@ document.getElementById('launchMining').onclick = () => {
     targetWorldPos = pMesh.position.clone().addScaledVector(randomDir, currentPlanet.radius + 10);
   }
 
-  resources.drones--; refreshResourceHUD();
+  if(!window.__nxsInfDrones) resources.drones--; refreshResourceHUD();
   activeDrones.push(new MiningDrone(targetWorldPos));
 };
 
@@ -1653,6 +1653,13 @@ function animate(){
   camRig.update(dt);
   renderer.render(scene, camera);
 }
+/* Admin-Cheats über das HUB-Panel */
+try{ if(window.NXS_NET && NXS_NET.addCheat){
+  NXS_NET.addCheat({name:'Unendlich Drohnen', type:'toggle', run:function(v){ window.__nxsInfDrones=!!v; if(v && resources.drones<1){ resources.drones=1; refreshResourceHUD(); } }});
+  NXS_NET.addCheat({name:'+500 Erz & Mineralien', type:'button', run:function(){ resources.ore+=500; resources.minerals+=500; refreshResourceHUD(); }});
+  NXS_NET.addCheat({name:'+5 Drohnen', type:'button', run:function(){ resources.drones+=5; refreshResourceHUD(); }});
+  NXS_NET.addCheat({name:'Warp überspringen', type:'button', when:function(){ return travelState.phase==='warping'; }, run:function(){ if(travelState.phase==='warping') travelState.t=5.01; }});
+}}catch(e){ console.warn('NXS cheats', e); }
 animate();
 </script>
 <script src="https://niemand-nxs.github.io/HUB/nxs-chat.js" defer></script>
